@@ -1,4 +1,7 @@
 const { z } = require('zod');
+const { OTP_LENGTH } = require('./constants');
+
+const OTP_REGEX = new RegExp(`^\\d{${OTP_LENGTH}}$`);
 
 const emailSchema = z
     .string({ error: 'Email is required' })
@@ -14,7 +17,7 @@ const passwordSchema = z
 const otpSchema = z
     .string({ error: 'OTP is required' })
     .trim()
-    .regex(/^\d{6}$/, 'OTP must be a 6-digit code');
+    .regex(OTP_REGEX, `OTP must be an ${OTP_LENGTH}-digit code`);
 
 const fullNameSchema = z
     .string({ error: 'Full name is required' })
@@ -69,20 +72,24 @@ const changePasswordSchema = z
         path: ['newPassword']
     });
 
+const setPasswordSchema = z
+    .object({
+        newPassword: passwordSchema,
+        confirmPassword: z
+            .string({ error: 'Please confirm your password' })
+            .min(1, 'Please confirm your password')
+    })
+    .refine((data) => data.newPassword === data.confirmPassword, {
+        message: 'Passwords do not match',
+        path: ['confirmPassword']
+    });
+
 const logoutSchema = z
     .object({
         scope: z.enum(['global', 'local', 'others']).optional().default('global')
     })
     .optional()
     .default({ scope: 'global' });
-
-const googleCallbackSchema = z.object({
-    access_token: z
-        .string({ error: 'Access token is required' })
-        .trim()
-        .min(1, 'Access token is required'),
-    refresh_token: z.string().trim().min(1).optional()
-});
 
 const listCompaniesQuerySchema = z.object({
     search: z
@@ -142,6 +149,8 @@ const paginationQuerySchema = z.object({
         .default(10)
 });
 
+const EXPERIENCE_RESULTS = ['Selected', 'Rejected'];
+
 const listExperiencesQuerySchema = z.object({
     company: z.string().trim().max(100).optional(),
     company_id: z.uuid('Invalid company_id format').optional(),
@@ -153,7 +162,11 @@ const listExperiencesQuerySchema = z.object({
         .optional(),
     type: z.string().trim().min(1).max(50).optional(),
     role: z.string().trim().min(1).max(100).optional(),
-    result: z.string().trim().min(1).max(50).optional(),
+    result: z
+        .enum(EXPERIENCE_RESULTS, {
+            error: `Result must be one of: ${EXPERIENCE_RESULTS.join(', ')}`
+        })
+        .optional(),
     page: z.coerce
         .number({ error: 'Page must be a number' })
         .int('Page must be an integer')
@@ -171,11 +184,6 @@ const listExperiencesQuerySchema = z.object({
 
 const experienceFields = {
     company_id: z.uuid('Valid company_id is required'),
-    title: z
-        .string({ error: 'Title is required' })
-        .trim()
-        .min(3, 'Title must be at least 3 characters long')
-        .max(200, 'Title must be at most 200 characters long'),
     role: z
         .string({ error: 'Role is required' })
         .trim()
@@ -191,11 +199,9 @@ const experienceFields = {
         .trim()
         .min(2, 'Type must be at least 2 characters long')
         .max(50, 'Type must be at most 50 characters long'),
-    result: z
-        .string({ error: 'Result is required' })
-        .trim()
-        .min(2, 'Result must be at least 2 characters long')
-        .max(50, 'Result must be at most 50 characters long'),
+    result: z.enum(EXPERIENCE_RESULTS, {
+        error: `Result must be one of: ${EXPERIENCE_RESULTS.join(', ')}`
+    }),
     content: z
         .string({ error: 'Content is required' })
         .min(1, 'Content is required')
@@ -208,7 +214,6 @@ const createExperienceSchema = z.object(experienceFields);
 const updateExperienceSchema = z
     .object({
         company_id: experienceFields.company_id.optional(),
-        title: experienceFields.title.optional(),
         role: experienceFields.role.optional(),
         year: experienceFields.year.optional(),
         type: experienceFields.type.optional(),
@@ -230,8 +235,8 @@ module.exports = {
     forgotPasswordSchema,
     resetPasswordSchema,
     changePasswordSchema,
+    setPasswordSchema,
     logoutSchema,
-    googleCallbackSchema,
     listCompaniesQuerySchema,
     createCompanySchema,
     uuidParamSchema,

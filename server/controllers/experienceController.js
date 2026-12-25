@@ -128,7 +128,7 @@ exports.getExperienceById = async (req, res, next) => {
 
 exports.createExperience = async (req, res, next) => {
     try {
-        const { company_id, title, role, year, type, result, content, is_anonymous } = req.body;
+        const { company_id, role, year, type, result, content, is_anonymous } = req.body;
 
         const sanitizedContent = sanitizeExperienceHtml(content);
         if (!hasVisibleText(sanitizedContent)) {
@@ -150,7 +150,6 @@ exports.createExperience = async (req, res, next) => {
             .insert({
                 company_id,
                 author_id: req.user.id,
-                title,
                 role,
                 year,
                 type,
@@ -195,7 +194,7 @@ exports.updateExperience = async (req, res, next) => {
         }
 
         const updates = {};
-        const allowedFields = ['company_id', 'title', 'role', 'year', 'type', 'result', 'is_anonymous'];
+        const allowedFields = ['company_id', 'role', 'year', 'type', 'result', 'is_anonymous'];
         for (const field of allowedFields) {
             if (req.body[field] !== undefined) {
                 updates[field] = req.body[field];

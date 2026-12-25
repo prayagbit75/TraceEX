@@ -122,6 +122,9 @@ export default function ExperienceDetailPage() {
   }
 
   const isOwner = Boolean(user?.id && experience.author_id && user.id === experience.author_id);
+  const companyName = experience.company?.name || 'Unknown Company';
+  const displayTitle =
+    experience.title || `${companyName} — ${experience.role} (${experience.type})`;
 
   return (
     <article className="max-w-3xl mx-auto">
@@ -217,10 +220,12 @@ export default function ExperienceDetailPage() {
         </div>
 
         <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-stone-900 dark:text-stone-50 leading-tight">
-          {experience.title}
+          {displayTitle}
         </h1>
 
-        <p className="mt-2.5 text-base text-stone-600 dark:text-zinc-400">{experience.role}</p>
+        <p className="mt-2.5 text-base text-stone-600 dark:text-zinc-400">
+          {experience.role} · {experience.year}
+        </p>
 
         <div className="mt-5 flex items-center gap-3 text-sm text-stone-500 dark:text-zinc-500">
           <span className="text-stone-700 dark:text-zinc-300 font-medium">

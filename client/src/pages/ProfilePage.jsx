@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, KeyRound, PenLine } from 'lucide-react';
 import api, { getApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import ExperienceCard from '../components/ExperienceCard';
 import Pagination from '../components/Pagination';
 
 export default function ProfilePage() {
+  const { setSession, refreshUser } = useAuth();
   const [tab, setTab] = useState('posts');
   const [profile, setProfile] = useState(null);
   const [stats, setStats] = useState({ experiences_count: 0, bookmarks_count: 0 });
@@ -22,10 +24,11 @@ export default function ProfilePage() {
   const [error, setError] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
 
-  // Change password state
+  // Password management state (driven strictly by profile.has_password from backend)
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [pwMessage, setPwMessage] = useState('');
   const [pwError, setPwError] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
@@ -104,26 +107,71 @@ export default function ProfilePage() {
     }
   };
 
-  const handleChangePassword = async (e) => {
+  const hasPassword = profile?.has_password === true;
+
+  const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     setPwError('');
     setPwMessage('');
+
     if (newPassword.length < 8) {
       setPwError('New password must be at least 8 characters.');
       return;
     }
 
+    if (hasPassword) {
+      if (newPassword === currentPassword) {
+        setPwError('New password must be different from your current password.');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setPwError('Passwords do not match.');
+        return;
+      }
+
+      setPwSaving(true);
+      try {
+        const { data } = await api.post('/auth/change-password', {
+          currentPassword,
+          newPassword
+        });
+        if (data?.data?.session) {
+          setSession(data.data.session, data.data.user);
+        }
+        setPwMessage(data?.message || 'Password updated.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+      } catch (err) {
+        setPwError(getApiError(err, 'Could not update password.'));
+      } finally {
+        setPwSaving(false);
+      }
+      return;
+    }
+
+    // Google-only user: set password without current password
+    if (newPassword !== confirmPassword) {
+      setPwError('Passwords do not match.');
+      return;
+    }
+
     setPwSaving(true);
     try {
-      const { data } = await api.post('/auth/change-password', {
-        currentPassword,
-        newPassword
+      const { data } = await api.post('/auth/set-password', {
+        newPassword,
+        confirmPassword
       });
-      setPwMessage(data?.message || 'Password updated.');
-      setCurrentPassword('');
+      if (data?.data?.session) {
+        setSession(data.data.session, data.data.user);
+      }
+      setPwMessage(data?.message || 'Password set successfully.');
       setNewPassword('');
+      setConfirmPassword('');
+      // Refresh both profile and auth context so UI switches immediately to "Change password"
+      await Promise.all([fetchProfile(), refreshUser()]);
     } catch (err) {
-      setPwError(getApiError(err, 'Could not update password.'));
+      setPwError(getApiError(err, 'Could not set password.'));
     } finally {
       setPwSaving(false);
     }
@@ -163,43 +211,64 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowPasswordForm((v) => !v);
-              setPwError('');
-              setPwMessage('');
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line-light dark:border-line-dark text-xs font-medium text-stone-600 dark:text-zinc-300 hover:bg-subtle-light dark:hover:bg-subtle-dark transition-colors"
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            Change password
-          </button>
+          {profile && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowPasswordForm((v) => !v);
+                setPwError('');
+                setPwMessage('');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line-light dark:border-line-dark text-xs font-medium text-stone-600 dark:text-zinc-300 hover:bg-subtle-light dark:hover:bg-subtle-dark transition-colors"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {hasPassword ? 'Change password' : 'Set a password'}
+            </button>
+          )}
         </div>
 
-        {showPasswordForm && (
+        {profile && showPasswordForm && (
           <form
-            onSubmit={handleChangePassword}
+            onSubmit={handlePasswordSubmit}
             className="mt-6 p-4 rounded-xl border border-line-light dark:border-line-dark bg-surface-light dark:bg-surface-dark space-y-3"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Current password"
-                required
-                className="h-9 px-3 rounded-lg border border-line-light dark:border-line-dark bg-canvas-light dark:bg-canvas-dark text-sm focus:outline-none focus:border-stone-500"
-              />
+            {!hasPassword && (
+              <p className="text-xs text-stone-600 dark:text-zinc-300">
+                You sign in with Google. Set a password if you also want to sign in with your email and password.
+              </p>
+            )}
+
+            <div className={`grid grid-cols-1 gap-3 ${hasPassword ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+              {hasPassword && (
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  required
+                  className="h-9 px-3 rounded-lg border border-line-light dark:border-line-dark bg-canvas-light dark:bg-canvas-dark text-sm focus:outline-none focus:border-stone-500"
+                />
+              )}
               <input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password (min 8 chars)"
                 required
+                minLength={8}
+                className="h-9 px-3 rounded-lg border border-line-light dark:border-line-dark bg-canvas-light dark:bg-canvas-dark text-sm focus:outline-none focus:border-stone-500"
+              />
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                required
+                minLength={8}
                 className="h-9 px-3 rounded-lg border border-line-light dark:border-line-dark bg-canvas-light dark:bg-canvas-dark text-sm focus:outline-none focus:border-stone-500"
               />
             </div>
+
             {pwError && <p className="text-xs text-rose-500">{pwError}</p>}
             {pwMessage && <p className="text-xs text-emerald-500">{pwMessage}</p>}
             <div className="flex justify-end">
@@ -208,7 +277,11 @@ export default function ProfilePage() {
                 disabled={pwSaving}
                 className="px-4 py-1.5 rounded-lg text-xs font-medium bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900 disabled:opacity-50"
               >
-                {pwSaving ? 'Updating…' : 'Update password'}
+                {pwSaving
+                  ? 'Saving…'
+                  : hasPassword
+                    ? 'Update password'
+                    : 'Set password'}
               </button>
             </div>
           </form>

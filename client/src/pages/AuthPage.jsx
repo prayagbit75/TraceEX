@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { OTP_LENGTH } from '../utils/constants';
 
 export default function AuthPage() {
   const { isAuthenticated, setSession, setUser } = useAuth();
@@ -25,12 +26,20 @@ export default function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const lastAutoSubmittedRef = useRef('');
 
   useEffect(() => {
     if (requestedStep === 'complete-profile') {
       setMode('complete-profile');
     }
   }, [requestedStep]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   // Only redirect authenticated users when not finishing OTP / OAuth profile setup
   if (isAuthenticated && mode !== 'complete-profile') {
@@ -69,7 +78,10 @@ export default function AuthPage() {
     try {
       const endpoint = isExistingLogin ? '/auth/login-otp' : '/auth/register';
       const { data } = await api.post(endpoint, { email: email.trim() });
-      setNotice(data?.message || 'Check your email for a 6-digit OTP.');
+      setNotice(data?.message || `Check your email for an ${OTP_LENGTH}-digit OTP.`);
+      setOtp('');
+      lastAutoSubmittedRef.current = '';
+      setResendCooldown(60);
       setMode('verify-otp');
     } catch (err) {
       setError(getApiError(err, 'Could not send OTP.'));
@@ -78,30 +90,70 @@ export default function AuthPage() {
     }
   };
 
+  const submitVerifyOtp = useCallback(
+    async (rawCode) => {
+      const cleaned = rawCode.replace(/\D/g, '').trim().slice(0, OTP_LENGTH);
+      if (cleaned.length !== OTP_LENGTH) {
+        setError(`OTP must be an ${OTP_LENGTH}-digit code.`);
+        return;
+      }
+
+      resetFeedback();
+      setBusy(true);
+      try {
+        const { data } = await api.post('/auth/verify-otp', {
+          email: email.trim(),
+          otp: cleaned
+        });
+        const payload = data?.data;
+        setSession(payload?.session, payload?.user);
+
+        if (payload?.needsProfileCompletion) {
+          setNotice('Email verified. Set your name and password to finish setup.');
+          setMode('complete-profile');
+        } else {
+          navigate(redirectTo, { replace: true });
+        }
+      } catch (err) {
+        setError(getApiError(err, 'Invalid or expired OTP.'));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [email, navigate, redirectTo, setSession]
+  );
+
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
-    resetFeedback();
-    setBusy(true);
-    try {
-      const { data } = await api.post('/auth/verify-otp', {
-        email: email.trim(),
-        otp: otp.trim()
-      });
-      const payload = data?.data;
-      setSession(payload?.session, payload?.user);
+    await submitVerifyOtp(otp);
+  };
 
-      if (payload?.needsProfileCompletion) {
-        setNotice('Email verified. Set your name and password to finish setup.');
-        setMode('complete-profile');
-      } else {
-        navigate(redirectTo, { replace: true });
-      }
-    } catch (err) {
-      setError(getApiError(err, 'Invalid or expired OTP.'));
-    } finally {
-      setBusy(false);
+  const updateOtpValue = (raw) => {
+    const cleaned = raw.trim().replace(/\D/g, '').slice(0, OTP_LENGTH);
+    setOtp(cleaned);
+    if (cleaned.length < OTP_LENGTH) {
+      lastAutoSubmittedRef.current = '';
     }
   };
+
+  const handleOtpPaste = (e) => {
+    const pasted = e.clipboardData.getData('text');
+    if (!pasted) return;
+    e.preventDefault();
+    updateOtpValue(pasted);
+  };
+
+  useEffect(() => {
+    if (
+      mode === 'verify-otp' &&
+      otp.length === OTP_LENGTH &&
+      !busy &&
+      lastAutoSubmittedRef.current !== otp
+    ) {
+      lastAutoSubmittedRef.current = otp;
+      submitVerifyOtp(otp);
+    }
+  }, [mode, otp, busy, submitVerifyOtp]);
 
   const handleResendOtp = async () => {
     resetFeedback();
@@ -109,6 +161,9 @@ export default function AuthPage() {
     try {
       const { data } = await api.post('/auth/resend-otp', { email: email.trim() });
       setNotice(data?.message || 'OTP resent.');
+      setOtp('');
+      lastAutoSubmittedRef.current = '';
+      setResendCooldown(60);
     } catch (err) {
       setError(getApiError(err, 'Could not resend OTP.'));
     } finally {
@@ -182,9 +237,9 @@ export default function AuthPage() {
 
   const titles = {
     login: { heading: 'Welcome back', sub: 'Sign in to write, bookmark, and manage your posts.' },
-    register: { heading: 'Create an account', sub: 'Enter your email to receive a 6-digit verification code.' },
-    'login-otp': { heading: 'Sign in with OTP', sub: 'Receive a one-time 6-digit code in your inbox.' },
-    'verify-otp': { heading: 'Verify your email', sub: `Enter the 6-digit code sent to ${email}.` },
+    register: { heading: 'Create an account', sub: `Enter your email to receive an ${OTP_LENGTH}-digit verification code.` },
+    'login-otp': { heading: 'Sign in with OTP', sub: `Receive a one-time ${OTP_LENGTH}-digit code in your inbox.` },
+    'verify-otp': { heading: 'Verify your email', sub: `Enter the ${OTP_LENGTH}-digit code sent to ${email}.` },
     'complete-profile': { heading: 'Finish your profile', sub: 'Set your display name and password.' },
     forgot: { heading: 'Reset password', sub: 'We will email you a link to set a new password.' }
   };
@@ -234,7 +289,7 @@ export default function AuthPage() {
                 onClick={() => switchMode('login-otp')}
                 className="text-stone-500 hover:text-stone-900 dark:text-zinc-400 dark:hover:text-stone-100"
               >
-                Use 6-digit OTP instead
+                Use {OTP_LENGTH}-digit OTP instead
               </button>
               <button
                 type="button"
@@ -261,7 +316,7 @@ export default function AuthPage() {
               className={inputClass}
             />
             <button type="submit" disabled={busy} className={primaryBtn}>
-              {busy ? 'Sending code…' : 'Send 6-digit OTP'}
+              {busy ? 'Sending code…' : `Send ${OTP_LENGTH}-digit OTP`}
             </button>
           </form>
         )}
@@ -287,15 +342,17 @@ export default function AuthPage() {
             <input
               type="text"
               inputMode="numeric"
-              pattern="\d{6}"
-              maxLength={6}
+              autoComplete="one-time-code"
+              pattern={`\\d{${OTP_LENGTH}}`}
+              maxLength={OTP_LENGTH}
               required
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="000000"
-              className={`${inputClass} text-center font-mono text-lg tracking-[0.4em]`}
+              onChange={(e) => updateOtpValue(e.target.value)}
+              onPaste={handleOtpPaste}
+              placeholder={'0'.repeat(OTP_LENGTH)}
+              className={`${inputClass} text-center font-mono text-lg tracking-[0.28em]`}
             />
-            <button type="submit" disabled={busy || otp.length !== 6} className={primaryBtn}>
+            <button type="submit" disabled={busy || otp.length !== OTP_LENGTH} className={primaryBtn}>
               {busy ? 'Verifying…' : 'Verify code'}
             </button>
             <div className="flex items-center justify-between text-xs pt-1">
@@ -308,11 +365,11 @@ export default function AuthPage() {
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || resendCooldown > 0}
                 onClick={handleResendOtp}
-                className="text-stone-700 hover:underline dark:text-zinc-300"
+                className="text-stone-700 hover:underline dark:text-zinc-300 disabled:opacity-50 disabled:no-underline"
               >
-                Resend OTP
+                {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend OTP'}
               </button>
             </div>
           </form>

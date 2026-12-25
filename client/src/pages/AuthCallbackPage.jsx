@@ -24,7 +24,6 @@ export default function AuthCallbackPage() {
     handledRef.current = true;
 
     const finalizeSession = async (session) => {
-      // Save session into the shared AuthProvider state (same as email login)
       setSession(session, session.user);
 
       let profile = null;
@@ -34,15 +33,10 @@ export default function AuthCallbackPage() {
             Authorization: `Bearer ${session.access_token}`
           }
         });
-        console.log('[AuthCallback] GET /api/profile/me OK', {
-          email: data?.data?.profile?.email || null,
-          hasFullName: Boolean(data?.data?.profile?.full_name)
-        });
         profile = data?.data?.profile || null;
       } catch (err) {
         const status = err?.response?.status;
         const message = getApiError(err, err?.message || 'Could not load profile.');
-        console.log('[AuthCallback] GET /api/profile/me FAILED', { status, message });
         setError(`Profile fetch failed${status ? ` (${status})` : ''}: ${message}`);
         return;
       }
@@ -73,13 +67,6 @@ export default function AuthCallbackPage() {
       const searchParams = new URLSearchParams(window.location.search);
       const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 
-      console.log('[AuthCallback] mounted', {
-        href: currentUrl,
-        hasCode: searchParams.has('code'),
-        hasAccessTokenHash: hashParams.has('access_token'),
-        hasError: searchParams.has('error') || hashParams.has('error')
-      });
-
       const oauthError = getCallbackError(searchParams, hashParams);
       if (oauthError) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -101,44 +88,24 @@ export default function AuthCallbackPage() {
       try {
         let session = null;
 
-        if (code) {
+        // First await getSession() so detectSessionInUrl:true completes any automatic PKCE exchange
+        // before manually calling exchangeCodeForSession (avoids double-using the single-use code).
+        const { data: initialData } = await supabase.auth.getSession();
+
+        if (initialData?.session) {
+          session = initialData.session;
+        } else if (code) {
           const { data, error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(currentUrl);
 
-          console.log('[AuthCallback] exchangeCodeForSession()', {
-            hasSession: Boolean(data?.session),
-            email: data?.session?.user?.email || null,
-            error: exchangeError?.message || null
-          });
-
-          if (data?.session) {
-            session = data.session;
-          } else {
-            // Fallback in case detectSessionInUrl:true already exchanged the single-use code
-            const { data: fallbackData, error: fallbackError } =
-              await supabase.auth.getSession();
-            console.log('[AuthCallback] fallback getSession()', {
-              hasSession: Boolean(fallbackData?.session),
-              email: fallbackData?.session?.user?.email || null,
-              error: fallbackError?.message || null
-            });
-
-            if (fallbackData?.session) {
-              session = fallbackData.session;
-            } else {
-              throw new Error(exchangeError?.message || 'Failed to exchange OAuth code.');
-            }
+          if (exchangeError || !data?.session) {
+            throw new Error(exchangeError?.message || 'Failed to exchange OAuth code.');
           }
+          session = data.session;
         } else if (accessToken) {
           const { data, error: sessionError } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken
-          });
-
-          console.log('[AuthCallback] setSession()', {
-            hasSession: Boolean(data?.session),
-            email: data?.session?.user?.email || null,
-            error: sessionError?.message || null
           });
 
           if (sessionError || !data?.session) {
@@ -147,15 +114,6 @@ export default function AuthCallbackPage() {
             );
           }
           session = data.session;
-        } else {
-          const { data: existingData, error: existingError } =
-            await supabase.auth.getSession();
-          console.log('[AuthCallback] getSession() (no code/hash)', {
-            hasSession: Boolean(existingData?.session),
-            email: existingData?.session?.user?.email || null,
-            error: existingError?.message || null
-          });
-          session = existingData?.session || null;
         }
 
         window.history.replaceState(null, '', window.location.pathname);
@@ -167,7 +125,6 @@ export default function AuthCallbackPage() {
 
         await finalizeSession(session);
       } catch (err) {
-        console.log('[AuthCallback] error', err?.message || err);
         window.history.replaceState(null, '', window.location.pathname);
         setError(err?.message || 'Google sign-in verification failed.');
       }

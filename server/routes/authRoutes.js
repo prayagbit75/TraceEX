@@ -14,8 +14,8 @@ const {
     forgotPasswordSchema,
     resetPasswordSchema,
     changePasswordSchema,
-    logoutSchema,
-    googleCallbackSchema
+    setPasswordSchema,
+    logoutSchema
 } = require('../utils/validators');
 const {
     register,
@@ -27,9 +27,8 @@ const {
     forgotPassword,
     resetPassword,
     changePassword,
+    setPassword,
     logout,
-    googleAuth,
-    googleCallback,
     getMe
 } = require('../controllers/authController');
 
@@ -46,15 +45,12 @@ router.post('/resend-otp', otpLimiter, validate(resendOtpSchema), resendOTP);
 router.post('/login', validate(loginSchema), login);
 router.post('/forgot-password', otpLimiter, validate(forgotPasswordSchema), forgotPassword);
 
-// Google OAuth
-router.get('/google', googleAuth);
-router.post('/google/callback', validate(googleCallbackSchema), googleCallback);
-
 // Protected routes (Bearer access token required)
 router.get('/me', verifyToken, getMe);
 router.post('/complete-profile', verifyToken, validate(completeProfileSchema), completeProfile);
 router.post('/reset-password', verifyToken, validate(resetPasswordSchema), resetPassword);
 router.post('/change-password', verifyToken, validate(changePasswordSchema), changePassword);
+router.post('/set-password', verifyToken, validate(setPasswordSchema), setPassword);
 router.post('/logout', verifyToken, validate(logoutSchema), logout);
 
 module.exports = router;

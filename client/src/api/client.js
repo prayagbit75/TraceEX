@@ -27,6 +27,7 @@ export const setUnauthorizedHandler = (fn) => {
 
 const api = axios.create({
   baseURL: API_URL,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -50,9 +51,7 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const url = error.config?.url || '';
     const isAuthCredentialCall =
-      url.includes('/auth/login') ||
-      url.includes('/auth/verify-otp') ||
-      url.includes('/auth/google/callback');
+      url.includes('/auth/login') || url.includes('/auth/verify-otp');
 
     const isAuthCallback =
       typeof window !== 'undefined' && window.location.pathname === '/auth/callback';
@@ -68,7 +67,23 @@ api.interceptors.response.use(
 );
 
 export const getApiError = (error, fallback = 'Something went wrong. Please try again.') => {
-  return error?.response?.data?.message || fallback;
+  if (error?.response?.data?.message) {
+    return error.response.data.message;
+  }
+  if (error?.code === 'ECONNABORTED') {
+    return 'Request timed out. The server or email provider took too long to respond.';
+  }
+  if (!error?.response) {
+    return 'Cannot reach the server. Check that the backend is running on port 5000 and CORS allows this origin.';
+  }
+  const status = error.response.status;
+  if (status === 429) {
+    return 'Too many requests. Please wait a bit before trying again.';
+  }
+  if (status === 504 || status === 502 || status === 503) {
+    return `Service unavailable (HTTP ${status}). Check Supabase Auth / SMTP settings.`;
+  }
+  return fallback;
 };
 
 export default api;

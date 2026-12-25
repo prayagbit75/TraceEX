@@ -8,16 +8,6 @@ const supabaseAnonKey = (
   ''
 ).trim();
 
-// Temporary debug log (safe: prints only defined flags + first 8 chars)
-console.log('[supabase] init', {
-  href: typeof window !== 'undefined' ? window.location.href : 'ssr',
-  hasUrl: Boolean(supabaseUrl),
-  urlPrefix: supabaseUrl ? supabaseUrl.slice(0, 8) : null,
-  urlLen: supabaseUrl.length,
-  hasAnonKey: Boolean(supabaseAnonKey),
-  anonKeyPrefix: supabaseAnonKey ? supabaseAnonKey.slice(0, 8) : null
-});
-
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 export const supabase = isSupabaseConfigured

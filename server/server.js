@@ -6,6 +6,7 @@ const helmet = require('helmet');
 
 const AppError = require('./utils/AppError');
 const { sendSuccess } = require('./utils/response');
+const { getAllowedOrigins } = require('./utils/clientUrl');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const authRoutes = require('./routes/authRoutes');
 const companyRoutes = require('./routes/companyRoutes');
@@ -21,9 +22,7 @@ if (process.env.NODE_ENV === 'production') {
 
 app.use(helmet());
 
-const allowedOrigin = process.env.CLIENT_URL
-    ? process.env.CLIENT_URL.replace(/\/+$/, '')
-    : null;
+const allowedOrigins = new Set(getAllowedOrigins());
 
 app.use(
     cors({
@@ -33,7 +32,7 @@ app.use(
                 return callback(null, true);
             }
 
-            if (allowedOrigin && origin.replace(/\/+$/, '') === allowedOrigin) {
+            if (allowedOrigins.has(origin.replace(/\/+$/, ''))) {
                 return callback(null, true);
             }
 

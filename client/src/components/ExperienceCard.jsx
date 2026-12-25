@@ -11,6 +11,8 @@ export default function ExperienceCard({
 }) {
   const companyName = experience.company?.name || 'Unknown Company';
   const isVerified = Boolean(experience.company?.is_verified);
+  const displayTitle =
+    experience.title || `${companyName} — ${experience.role} (${experience.type})`;
 
   return (
     <article className="group py-6 border-b border-line-light dark:border-line-dark last:border-b-0">
@@ -44,11 +46,10 @@ export default function ExperienceCard({
 
           <Link to={`/experiences/${experience.id}`} className="block group-hover:opacity-90">
             <h2 className="font-serif text-xl sm:text-[22px] font-medium tracking-tight text-stone-900 dark:text-stone-50 group-hover:underline decoration-stone-400 dark:decoration-zinc-600 underline-offset-4">
-              {experience.title}
+              {displayTitle}
             </h2>
-            <p className="mt-1 text-sm text-stone-600 dark:text-zinc-400">{experience.role}</p>
             {experience.content && (
-              <p className="mt-2.5 text-sm leading-relaxed text-stone-500 dark:text-zinc-400 line-clamp-2">
+              <p className="mt-2 text-sm leading-relaxed text-stone-500 dark:text-zinc-400 line-clamp-2">
                 {stripHtmlExcerpt(experience.content)}
               </p>
             )}

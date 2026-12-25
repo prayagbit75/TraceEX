@@ -11,6 +11,13 @@ const AuthContext = createContext(null);
 
 const mapSupabaseUser = (sbUser) => {
   if (!sbUser) return null;
+  const providers = Array.isArray(sbUser.app_metadata?.providers)
+    ? sbUser.app_metadata.providers
+    : [];
+  const hasPassword =
+    providers.includes('email') ||
+    (providers.length === 0 && sbUser.app_metadata?.provider === 'email');
+
   return {
     id: sbUser.id,
     email: sbUser.email,
@@ -19,7 +26,9 @@ const mapSupabaseUser = (sbUser) => {
       sbUser.user_metadata?.name ||
       null,
     avatar_url: sbUser.user_metadata?.avatar_url || null,
-    provider: sbUser.app_metadata?.provider || 'email'
+    provider: sbUser.app_metadata?.provider || 'email',
+    providers,
+    has_password: hasPassword
   };
 };
 
@@ -44,6 +53,15 @@ export function AuthProvider({ children }) {
     if (nextSession) {
       setStoredSession(nextSession);
       setAuthSession(nextSession);
+      // Sync email/OTP sessions into the shared Supabase client so both auth paths share one state
+      if (supabase && nextSession.access_token && nextSession.refresh_token) {
+        supabase.auth
+          .setSession({
+            access_token: nextSession.access_token,
+            refresh_token: nextSession.refresh_token
+          })
+          .catch(() => {});
+      }
     }
     if (nextUser) {
       setUser(nextUser);
@@ -53,27 +71,19 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshUser = useCallback(async () => {
-    // Prefer active Supabase session first so Google OAuth and email login share one state
     let token = getStoredToken();
 
     if (supabase) {
       try {
-        const { data, error } = await supabase.auth.getSession();
-        console.log('[AuthProvider] getSession()', {
-          href: window.location.href,
-          hasSession: Boolean(data?.session),
-          email: data?.session?.user?.email || null,
-          error: error?.message || null
-        });
-
+        const { data } = await supabase.auth.getSession();
         if (data?.session) {
           setStoredSession(data.session);
           setAuthSession(data.session);
           token = data.session.access_token;
           setUser((prev) => prev || mapSupabaseUser(data.session.user));
         }
-      } catch (err) {
-        console.log('[AuthProvider] getSession() threw', err?.message || err);
+      } catch {
+        // Fall through to stored token check
       }
     }
 
@@ -95,11 +105,7 @@ export function AuthProvider({ children }) {
       const fetchedUser = data?.data?.user || null;
       setUser(fetchedUser);
       return fetchedUser;
-    } catch (err) {
-      console.log('[AuthProvider] /auth/me failed', {
-        status: err?.response?.status,
-        message: err?.response?.data?.message || err?.message
-      });
+    } catch {
       clearStoredSession();
       setAuthSession(null);
       setUser(null);
@@ -118,12 +124,6 @@ export function AuthProvider({ children }) {
     if (!supabase) return undefined;
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      console.log('[AuthProvider] onAuthStateChange', {
-        event,
-        email: nextSession?.user?.email || null,
-        hasSession: Boolean(nextSession)
-      });
-
       if (event === 'SIGNED_OUT') {
         clearStoredSession();
         setAuthSession(null);
@@ -134,11 +134,17 @@ export function AuthProvider({ children }) {
       if (nextSession) {
         setStoredSession(nextSession);
         setAuthSession(nextSession);
-        setUser((prev) =>
-          prev?.id === nextSession.user?.id
-            ? { ...mapSupabaseUser(nextSession.user), ...prev }
-            : mapSupabaseUser(nextSession.user)
-        );
+        setUser((prev) => {
+          const mapped = mapSupabaseUser(nextSession.user);
+          if (prev?.id === mapped?.id) {
+            return {
+              ...prev,
+              ...mapped,
+              full_name: mapped.full_name || prev.full_name || null
+            };
+          }
+          return mapped;
+        });
       }
     });
 

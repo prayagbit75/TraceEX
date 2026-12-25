@@ -1,5 +1,6 @@
 const { getSupabaseAdmin } = require('../config/supabase');
 const { sendSuccess, sendError } = require('../utils/response');
+const { hasPasswordProvider } = require('../utils/authHelpers');
 const {
     fetchCompanyMap,
     formatOwnerExperience,
@@ -54,7 +55,11 @@ exports.getProfileMe = async (req, res, next) => {
             avatar_url:
                 profileRow?.avatar_url ||
                 req.user.user_metadata?.avatar_url ||
-                null
+                null,
+            providers: Array.isArray(req.user.app_metadata?.providers)
+                ? req.user.app_metadata.providers
+                : [],
+            has_password: hasPasswordProvider(req.user)
         };
 
         return sendSuccess(res, 200, 'Profile fetched successfully.', {

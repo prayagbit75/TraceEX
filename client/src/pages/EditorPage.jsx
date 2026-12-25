@@ -8,7 +8,7 @@ import RichTextEditor from '../components/RichTextEditor';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const TYPES = ['OA', 'Interview'];
-const RESULTS = ['Selected', 'Offer', 'Rejected', 'Pending'];
+const RESULTS = ['Selected', 'Rejected'];
 
 export default function EditorPage() {
   const { id } = useParams();
@@ -18,11 +18,10 @@ export default function EditorPage() {
 
   const [companyId, setCompanyId] = useState('');
   const [selectedCompany, setSelectedCompany] = useState(null);
-  const [title, setTitle] = useState('');
   const [role, setRole] = useState('');
   const [year, setYear] = useState(CURRENT_YEAR);
   const [type, setType] = useState('Interview');
-  const [result, setResult] = useState('Selected');
+  const [result, setResult] = useState('');
   const [content, setContent] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
 
@@ -47,11 +46,10 @@ export default function EditorPage() {
         }
         setCompanyId(match.company_id || '');
         setSelectedCompany(match.company || null);
-        setTitle(match.title || '');
         setRole(match.role || '');
         setYear(match.year || CURRENT_YEAR);
         setType(match.type || 'Interview');
-        setResult(match.result || 'Selected');
+        setResult(RESULTS.includes(match.result) ? match.result : '');
         setContent(match.content || '');
         setIsAnonymous(Boolean(match.is_anonymous));
       })
@@ -75,12 +73,12 @@ export default function EditorPage() {
       setError('Please select a company (or add one using "Other").');
       return;
     }
-    if (title.trim().length < 3) {
-      setError('Title must be at least 3 characters.');
-      return;
-    }
     if (role.trim().length < 2) {
       setError('Role must be at least 2 characters.');
+      return;
+    }
+    if (!RESULTS.includes(result)) {
+      setError('Please select a result (Selected or Rejected).');
       return;
     }
     const plainText = content.replace(/<[^>]+>/g, '').trim();
@@ -91,7 +89,6 @@ export default function EditorPage() {
 
     const payload = {
       company_id: companyId,
-      title: title.trim(),
       role: role.trim(),
       year: Number(year),
       type,
@@ -154,17 +151,6 @@ export default function EditorPage() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div>
-          <label className={labelClass}>Title</label>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Google SDE Intern OA — 2026"
-            className={`${inputClass} font-serif text-lg h-12`}
-          />
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={labelClass}>Company</label>
@@ -216,7 +202,15 @@ export default function EditorPage() {
 
           <div>
             <label className={labelClass}>Result</label>
-            <select value={result} onChange={(e) => setResult(e.target.value)} className={inputClass}>
+            <select
+              required
+              value={result}
+              onChange={(e) => setResult(e.target.value)}
+              className={inputClass}
+            >
+              <option value="" disabled>
+                Select result…
+              </option>
               {RESULTS.map((r) => (
                 <option key={r} value={r}>
                   {r}
