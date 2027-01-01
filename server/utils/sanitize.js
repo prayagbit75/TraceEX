@@ -43,7 +43,18 @@ const hasVisibleText = (html) => {
     return plainText.length > 0;
 };
 
+const makePlainPreview = (html = '', maxLength = 150) => {
+    const plainText = sanitizeHtml(html, { allowedTags: [], allowedAttributes: {} })
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (plainText.length <= maxLength) {
+        return plainText;
+    }
+    return `${plainText.slice(0, maxLength).trimEnd()}…`;
+};
+
 module.exports = {
     sanitizeExperienceHtml,
-    hasVisibleText
+    hasVisibleText,
+    makePlainPreview
 };

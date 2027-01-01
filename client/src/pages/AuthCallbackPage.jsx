@@ -55,10 +55,13 @@ export default function AuthCallbackPage() {
         provider: session.user?.app_metadata?.provider || 'google'
       });
 
+      const returnTo = sessionStorage.getItem('traceex_return_to') || '/';
+      sessionStorage.removeItem('traceex_return_to');
+
       if (!fullName) {
-        navigate('/auth?step=complete-profile', { replace: true });
+        navigate('/auth?step=complete-profile', { replace: true, state: { from: returnTo } });
       } else {
-        navigate('/', { replace: true });
+        navigate(returnTo, { replace: true });
       }
     };
 

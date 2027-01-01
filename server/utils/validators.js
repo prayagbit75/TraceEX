@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { OTP_LENGTH } = require('./constants');
+const { OTP_LENGTH, POST_TYPES } = require('./constants');
 
 const OTP_REGEX = new RegExp(`^\\d{${OTP_LENGTH}}$`);
 
@@ -70,18 +70,6 @@ const changePasswordSchema = z
     .refine((data) => data.currentPassword !== data.newPassword, {
         message: 'New password must be different from your current password',
         path: ['newPassword']
-    });
-
-const setPasswordSchema = z
-    .object({
-        newPassword: passwordSchema,
-        confirmPassword: z
-            .string({ error: 'Please confirm your password' })
-            .min(1, 'Please confirm your password')
-    })
-    .refine((data) => data.newPassword === data.confirmPassword, {
-        message: 'Passwords do not match',
-        path: ['confirmPassword']
     });
 
 const logoutSchema = z
@@ -160,7 +148,11 @@ const listExperiencesQuerySchema = z.object({
         .min(2000, 'Year must be 2000 or later')
         .max(2100, 'Year must be 2100 or earlier')
         .optional(),
-    type: z.string().trim().min(1).max(50).optional(),
+    type: z
+        .enum(POST_TYPES, {
+            error: `Type must be one of: ${POST_TYPES.join(', ')}`
+        })
+        .optional(),
     role: z.string().trim().min(1).max(100).optional(),
     result: z
         .enum(EXPERIENCE_RESULTS, {
@@ -194,19 +186,16 @@ const experienceFields = {
         .int('Year must be an integer')
         .min(2000, 'Year must be 2000 or later')
         .max(2100, 'Year must be 2100 or earlier'),
-    type: z
-        .string({ error: 'Type is required' })
-        .trim()
-        .min(2, 'Type must be at least 2 characters long')
-        .max(50, 'Type must be at most 50 characters long'),
+    type: z.enum(POST_TYPES, {
+        error: `Type must be one of: ${POST_TYPES.join(', ')}`
+    }),
     result: z.enum(EXPERIENCE_RESULTS, {
         error: `Result must be one of: ${EXPERIENCE_RESULTS.join(', ')}`
     }),
     content: z
         .string({ error: 'Content is required' })
         .min(1, 'Content is required')
-        .max(50000, 'Content must be at most 50,000 characters long'),
-    is_anonymous: z.boolean().optional().default(false)
+        .max(50000, 'Content must be at most 50,000 characters long')
 };
 
 const createExperienceSchema = z.object(experienceFields);
@@ -218,8 +207,7 @@ const updateExperienceSchema = z
         year: experienceFields.year.optional(),
         type: experienceFields.type.optional(),
         result: experienceFields.result.optional(),
-        content: experienceFields.content.optional(),
-        is_anonymous: z.boolean().optional()
+        content: experienceFields.content.optional()
     })
     .refine((data) => Object.keys(data).length > 0, {
         message: 'At least one field must be provided to update'
@@ -235,7 +223,6 @@ module.exports = {
     forgotPasswordSchema,
     resetPasswordSchema,
     changePasswordSchema,
-    setPasswordSchema,
     logoutSchema,
     listCompaniesQuerySchema,
     createCompanySchema,

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const verifyToken = require('../middleware/verifyToken');
+const optionalAuth = require('../middleware/optionalAuth');
 const validate = require('../middleware/validate');
 const {
     uuidParamSchema,
@@ -17,8 +18,8 @@ const {
     deleteExperience
 } = require('../controllers/experienceController');
 
-router.get('/', validate(listExperiencesQuerySchema, 'query'), getExperiences);
-router.get('/:id', validate(uuidParamSchema, 'params'), getExperienceById);
+router.get('/', optionalAuth, validate(listExperiencesQuerySchema, 'query'), getExperiences);
+router.get('/:id', verifyToken, validate(uuidParamSchema, 'params'), getExperienceById);
 
 router.post('/', verifyToken, validate(createExperienceSchema), createExperience);
 router.put(

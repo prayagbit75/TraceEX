@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import useResettableLoading from '../hooks/useResettableLoading';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const getUrlError = (searchParams, hashParams) => {
@@ -22,6 +23,7 @@ const getUrlError = (searchParams, hashParams) => {
 
 export default function ResetPasswordPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { logout } = useAuth();
   const handledRef = useRef(false);
 
@@ -29,7 +31,7 @@ export default function ResetPasswordPage() {
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useResettableLoading(location.key);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 

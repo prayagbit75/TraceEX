@@ -14,7 +14,6 @@ const {
     forgotPasswordSchema,
     resetPasswordSchema,
     changePasswordSchema,
-    setPasswordSchema,
     logoutSchema
 } = require('../utils/validators');
 const {
@@ -27,7 +26,6 @@ const {
     forgotPassword,
     resetPassword,
     changePassword,
-    setPassword,
     logout,
     getMe
 } = require('../controllers/authController');
@@ -50,7 +48,6 @@ router.get('/me', verifyToken, getMe);
 router.post('/complete-profile', verifyToken, validate(completeProfileSchema), completeProfile);
 router.post('/reset-password', verifyToken, validate(resetPasswordSchema), resetPassword);
 router.post('/change-password', verifyToken, validate(changePasswordSchema), changePassword);
-router.post('/set-password', verifyToken, validate(setPasswordSchema), setPassword);
 router.post('/logout', verifyToken, validate(logoutSchema), logout);
 
 module.exports = router;

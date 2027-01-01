@@ -5,10 +5,11 @@ import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ExperienceCard from '../components/ExperienceCard';
 import Pagination from '../components/Pagination';
+import LoginWallModal from '../components/LoginWallModal';
+import { POST_TYPES } from '../utils/constants';
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = new Date().getFullYear() + 1;
-const TYPES = ['OA', 'Interview'];
 const RESULTS = ['Selected', 'Rejected'];
 
 const isValidYear = (val) => {
@@ -20,11 +21,12 @@ const isValidYear = (val) => {
 const readInitialFilters = (searchParams) => {
   const rawResult = searchParams.get('result') || '';
   const rawYear = (searchParams.get('year') || '').trim();
+  const rawType = searchParams.get('type') || '';
   return {
     company: searchParams.get('company') || '',
     role: searchParams.get('role') || '',
     year: isValidYear(rawYear) ? rawYear : '',
-    type: searchParams.get('type') || '',
+    type: POST_TYPES.includes(rawType) ? rawType : '',
     // Ignore stale/invalid URL values like ?result=Waiting or ?result=Waitlisted
     result: RESULTS.includes(rawResult) ? rawResult : ''
   };
@@ -50,6 +52,7 @@ export default function ExplorePage() {
   const [bookmarkedIds, setBookmarkedIds] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lockedReturnTo, setLockedReturnTo] = useState(null);
 
   const fetchExperiences = useCallback(async (activeFilters, activePage) => {
     setLoading(true);
@@ -71,7 +74,7 @@ export default function ExplorePage() {
 
   useEffect(() => {
     fetchExperiences(appliedFilters, page);
-  }, [appliedFilters, page, fetchExperiences]);
+  }, [appliedFilters, page, isAuthenticated, fetchExperiences]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -107,9 +110,11 @@ export default function ExplorePage() {
   useEffect(() => {
     const rawResult = searchParams.get('result');
     const rawYear = searchParams.get('year');
+    const rawType = searchParams.get('type');
     const hasInvalidResult = Boolean(rawResult && !RESULTS.includes(rawResult));
     const hasInvalidYear = Boolean(rawYear && !isValidYear(rawYear.trim()));
-    if (hasInvalidResult || hasInvalidYear) {
+    const hasInvalidType = Boolean(rawType && !POST_TYPES.includes(rawType));
+    if (hasInvalidResult || hasInvalidYear || hasInvalidType) {
       const cleaned = readInitialFilters(searchParams);
       setFilters(cleaned);
       setAppliedFilters(cleaned);
@@ -302,7 +307,7 @@ export default function ExplorePage() {
             className={`${inputClass} w-full sm:w-[130px] pr-7 shrink-0`}
           >
             <option value="">All types</option>
-            {TYPES.map((t) => (
+            {POST_TYPES.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
@@ -375,6 +380,9 @@ export default function ExplorePage() {
                 experience={exp}
                 isBookmarked={bookmarkedIds.has(exp.id)}
                 onToggleBookmark={handleToggleBookmark}
+                onLockedClick={
+                  !isAuthenticated ? (expId) => setLockedReturnTo(`/experiences/${expId}`) : undefined
+                }
               />
             ))}
           </div>
@@ -387,6 +395,12 @@ export default function ExplorePage() {
           />
         </>
       )}
+
+      <LoginWallModal
+        open={Boolean(lockedReturnTo)}
+        returnTo={lockedReturnTo || '/'}
+        onClose={() => setLockedReturnTo(null)}
+      />
     </div>
   );
 }

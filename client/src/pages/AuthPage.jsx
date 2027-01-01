@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import useResettableLoading from '../hooks/useResettableLoading';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { OTP_LENGTH } from '../utils/constants';
+
+const RETURN_TO_KEY = 'traceex_return_to';
 
 export default function AuthPage() {
   const { isAuthenticated, setSession, setUser } = useAuth();
@@ -12,10 +15,15 @@ export default function AuthPage() {
   const [searchParams] = useSearchParams();
   const redirectTo = location.state?.from || '/';
   const requestedStep = searchParams.get('step');
+  const requestedMode = searchParams.get('mode');
 
   // Modes: 'login' | 'register' | 'login-otp' | 'verify-otp' | 'complete-profile' | 'forgot'
   const [mode, setMode] = useState(
-    requestedStep === 'complete-profile' ? 'complete-profile' : 'login'
+    requestedStep === 'complete-profile'
+      ? 'complete-profile'
+      : requestedMode === 'register'
+        ? 'register'
+        : 'login'
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,7 +31,7 @@ export default function AuthPage() {
   const [fullName, setFullName] = useState('');
   const [newPassword, setNewPassword] = useState('');
 
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useResettableLoading(`${location.key}:${mode}:${requestedStep || ''}:${requestedMode || ''}`);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -32,8 +40,10 @@ export default function AuthPage() {
   useEffect(() => {
     if (requestedStep === 'complete-profile') {
       setMode('complete-profile');
+    } else if (requestedMode === 'register') {
+      setMode('register');
     }
-  }, [requestedStep]);
+  }, [requestedStep, requestedMode]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -216,14 +226,28 @@ export default function AuthPage() {
 
     setBusy(true);
     try {
+      // Preserve intended destination across the Google OAuth round-trip
+      if (redirectTo && redirectTo !== '/') {
+        sessionStorage.setItem(RETURN_TO_KEY, redirectTo);
+      } else {
+        sessionStorage.removeItem(RETURN_TO_KEY);
+      }
+
       // Initiate PKCE OAuth from the browser so the code_verifier is stored locally
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`
+          redirectTo: `${window.location.origin}/auth/callback`,
+          skipBrowserRedirect: true
         }
       });
-      if (oauthError) throw oauthError;
+      if (oauthError || !data?.url) {
+        throw oauthError || new Error('Could not start Google sign-in.');
+      }
+
+      // Reset loading before leaving the page so Back/bfcache never shows a stuck button
+      setBusy(false);
+      window.location.href = data.url;
     } catch (err) {
       setError(err?.message || 'Could not start Google sign-in.');
       setBusy(false);

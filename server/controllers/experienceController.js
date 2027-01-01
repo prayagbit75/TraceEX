@@ -1,8 +1,21 @@
 const { createSupabaseClient, getSupabaseAdmin } = require('../config/supabase');
 const { sendSuccess, sendError } = require('../utils/response');
 const { escapeLikePattern, isUuid } = require('../utils/queryHelpers');
-const { sanitizeExperienceHtml, hasVisibleText } = require('../utils/sanitize');
+const { sanitizeExperienceHtml, hasVisibleText, makePlainPreview } = require('../utils/sanitize');
 const { formatOwnerExperience, enrichPublicExperiences } = require('../utils/experiencePresenter');
+
+const toLoggedOutPreview = (item) => ({
+    id: item.id,
+    company_id: item.company_id,
+    company: item.company || null,
+    role: item.role,
+    year: item.year,
+    type: item.type,
+    result: item.result,
+    author: item.author || 'Anonymous',
+    created_at: item.created_at,
+    preview: makePlainPreview(item.content, 150)
+});
 
 const findCompanyById = async (client, companyId) => {
     const { data, error } = await client
@@ -78,7 +91,9 @@ exports.getExperiences = async (req, res, next) => {
         }
 
         const rows = data || [];
-        const experiences = await enrichPublicExperiences(supabase, rows);
+        const enriched = await enrichPublicExperiences(supabase, rows, req.user || null);
+        // Login wall enforced server-side: logged-out callers never receive full content or author_id
+        const experiences = req.user ? enriched : enriched.map(toLoggedOutPreview);
         const total = count ?? 0;
         const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
 
@@ -116,7 +131,7 @@ exports.getExperienceById = async (req, res, next) => {
             return sendError(res, 404, 'Experience not found.');
         }
 
-        const [experience] = await enrichPublicExperiences(supabase, [data]);
+        const [experience] = await enrichPublicExperiences(supabase, [data], req.user);
 
         return sendSuccess(res, 200, 'Experience fetched successfully.', {
             experience
@@ -128,7 +143,7 @@ exports.getExperienceById = async (req, res, next) => {
 
 exports.createExperience = async (req, res, next) => {
     try {
-        const { company_id, role, year, type, result, content, is_anonymous } = req.body;
+        const { company_id, role, year, type, result, content } = req.body;
 
         const sanitizedContent = sanitizeExperienceHtml(content);
         if (!hasVisibleText(sanitizedContent)) {
@@ -155,7 +170,7 @@ exports.createExperience = async (req, res, next) => {
                 type,
                 result,
                 content: sanitizedContent,
-                is_anonymous
+                is_anonymous: false
             })
             .select('*')
             .single();
@@ -194,7 +209,7 @@ exports.updateExperience = async (req, res, next) => {
         }
 
         const updates = {};
-        const allowedFields = ['company_id', 'role', 'year', 'type', 'result', 'is_anonymous'];
+        const allowedFields = ['company_id', 'role', 'year', 'type', 'result'];
         for (const field of allowedFields) {
             if (req.body[field] !== undefined) {
                 updates[field] = req.body[field];

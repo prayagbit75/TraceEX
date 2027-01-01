@@ -17,6 +17,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<ExplorePage />} />
           <Route path="/experiences/:id" element={<ExperienceDetailPage />} />
+          <Route path="/experience/:id" element={<ExperienceDetailPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />

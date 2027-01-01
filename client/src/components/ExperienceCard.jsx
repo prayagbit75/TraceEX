@@ -7,12 +7,27 @@ export default function ExperienceCard({
   showOwnerActions = false,
   isBookmarked = false,
   onToggleBookmark,
-  onDelete
+  onDelete,
+  onLockedClick
 }) {
   const companyName = experience.company?.name || 'Unknown Company';
   const isVerified = Boolean(experience.company?.is_verified);
   const displayTitle =
     experience.title || `${companyName} — ${experience.role} (${experience.type})`;
+  const previewText = experience.preview ?? stripHtmlExcerpt(experience.content);
+
+  const cardBody = (
+    <>
+      <h2 className="font-serif text-xl sm:text-[22px] font-medium tracking-tight text-stone-900 dark:text-stone-50 group-hover:underline decoration-stone-400 dark:decoration-zinc-600 underline-offset-4">
+        {displayTitle}
+      </h2>
+      {previewText && (
+        <p className="mt-2 text-sm leading-relaxed text-stone-500 dark:text-zinc-400 line-clamp-2">
+          {previewText}
+        </p>
+      )}
+    </>
+  );
 
   return (
     <article className="group py-6 border-b border-line-light dark:border-line-dark last:border-b-0">
@@ -44,16 +59,19 @@ export default function ExperienceCard({
             )}
           </div>
 
-          <Link to={`/experiences/${experience.id}`} className="block group-hover:opacity-90">
-            <h2 className="font-serif text-xl sm:text-[22px] font-medium tracking-tight text-stone-900 dark:text-stone-50 group-hover:underline decoration-stone-400 dark:decoration-zinc-600 underline-offset-4">
-              {displayTitle}
-            </h2>
-            {experience.content && (
-              <p className="mt-2 text-sm leading-relaxed text-stone-500 dark:text-zinc-400 line-clamp-2">
-                {stripHtmlExcerpt(experience.content)}
-              </p>
-            )}
-          </Link>
+          {onLockedClick ? (
+            <button
+              type="button"
+              onClick={() => onLockedClick(experience.id)}
+              className="block w-full text-left group-hover:opacity-90"
+            >
+              {cardBody}
+            </button>
+          ) : (
+            <Link to={`/experiences/${experience.id}`} className="block group-hover:opacity-90">
+              {cardBody}
+            </Link>
+          )}
 
           <div className="mt-3 flex items-center gap-3 text-xs text-stone-500 dark:text-zinc-500">
             <span>{experience.author || 'Anonymous'}</span>

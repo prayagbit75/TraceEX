@@ -1,32 +1,33 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, EyeOff } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import useResettableLoading from '../hooks/useResettableLoading';
 import CompanySelect from '../components/CompanySelect';
 import RichTextEditor from '../components/RichTextEditor';
+import { POST_TYPES } from '../utils/constants';
 
 const CURRENT_YEAR = new Date().getFullYear();
-const TYPES = ['OA', 'Interview'];
 const RESULTS = ['Selected', 'Rejected'];
 
 export default function EditorPage() {
   const { id } = useParams();
   const isEditMode = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
 
   const [companyId, setCompanyId] = useState('');
   const [selectedCompany, setSelectedCompany] = useState(null);
   const [role, setRole] = useState('');
   const [year, setYear] = useState(CURRENT_YEAR);
-  const [type, setType] = useState('Interview');
+  const [type, setType] = useState('');
   const [result, setResult] = useState('');
   const [content, setContent] = useState('');
-  const [isAnonymous, setIsAnonymous] = useState(false);
 
   const [loading, setLoading] = useState(isEditMode);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting] = useResettableLoading(`${location.key}:${id || 'new'}`);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -48,10 +49,9 @@ export default function EditorPage() {
         setSelectedCompany(match.company || null);
         setRole(match.role || '');
         setYear(match.year || CURRENT_YEAR);
-        setType(match.type || 'Interview');
+        setType(POST_TYPES.includes(match.type) ? match.type : '');
         setResult(RESULTS.includes(match.result) ? match.result : '');
         setContent(match.content || '');
-        setIsAnonymous(Boolean(match.is_anonymous));
       })
       .catch((err) => {
         if (active) setError(getApiError(err, 'Could not load experience for editing.'));
@@ -77,6 +77,10 @@ export default function EditorPage() {
       setError('Role must be at least 2 characters.');
       return;
     }
+    if (!POST_TYPES.includes(type)) {
+      setError('Please select a post type (Internship or Full-Time).');
+      return;
+    }
     if (!RESULTS.includes(result)) {
       setError('Please select a result (Selected or Rejected).');
       return;
@@ -93,8 +97,7 @@ export default function EditorPage() {
       year: Number(year),
       type,
       result,
-      content,
-      is_anonymous: isAnonymous
+      content
     };
 
     setSubmitting(true);
@@ -191,8 +194,16 @@ export default function EditorPage() {
 
           <div>
             <label className={labelClass}>Type</label>
-            <select value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
-              {TYPES.map((t) => (
+            <select
+              required
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className={inputClass}
+            >
+              <option value="" disabled>
+                Select type…
+              </option>
+              {POST_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -223,36 +234,6 @@ export default function EditorPage() {
         <div>
           <label className={labelClass}>Experience & Questions</label>
           <RichTextEditor value={content} onChange={setContent} />
-        </div>
-
-        <div className="p-4 rounded-xl border border-line-light dark:border-line-dark bg-surface-light dark:bg-surface-dark flex items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <EyeOff className="h-4 w-4 text-stone-500 dark:text-zinc-400 mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">
-                Post anonymously
-              </p>
-              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                Public views will show &ldquo;Anonymous&rdquo; with no author ID, name, or email. You will still see this post under My Profile.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isAnonymous}
-            onClick={() => setIsAnonymous((prev) => !prev)}
-            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
-              isAnonymous ? 'bg-stone-900 dark:bg-stone-100' : 'bg-stone-300 dark:bg-zinc-700'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white dark:bg-zinc-900 transform transition-transform ${
-                isAnonymous ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-2">

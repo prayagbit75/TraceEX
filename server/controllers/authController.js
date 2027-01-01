@@ -343,7 +343,7 @@ exports.changePassword = async (req, res, next) => {
             return sendError(
                 res,
                 400,
-                'This account signs in with Google and does not have a password yet. Use Set Password instead.'
+                'This account signs in with Google and does not have a password.'
             );
         }
 
@@ -373,48 +373,6 @@ exports.changePassword = async (req, res, next) => {
         });
 
         return sendSuccess(res, 200, 'Password changed successfully.', {
-            user: formatUser(sessionData?.user || data.user),
-            session: sessionData?.session || null
-        });
-    } catch (err) {
-        return next(err);
-    }
-};
-
-exports.setPassword = async (req, res, next) => {
-    try {
-        const { newPassword } = req.body;
-
-        if (!req.user.email) {
-            return sendError(res, 400, 'Cannot set a password for an account without an email.');
-        }
-
-        if (hasPasswordProvider(req.user)) {
-            return sendError(
-                res,
-                400,
-                'Your account already has a password. Use Change Password instead.'
-            );
-        }
-
-        const supabaseAdmin = getSupabaseAdmin();
-        const { data, error } = await supabaseAdmin.auth.admin.updateUserById(req.user.id, {
-            password: newPassword,
-            app_metadata: withEmailProvider(req.user)
-        });
-
-        if (error || !data?.user) {
-            return sendError(res, 400, error?.message || 'Failed to set password.');
-        }
-
-        // Password update revokes existing JWTs in Supabase; return a fresh session so the user stays signed in
-        const supabase = createSupabaseClient();
-        const { data: sessionData } = await supabase.auth.signInWithPassword({
-            email: req.user.email,
-            password: newPassword
-        });
-
-        return sendSuccess(res, 200, 'Password set successfully. You can now sign in with email and password.', {
             user: formatUser(sessionData?.user || data.user),
             session: sessionData?.session || null
         });

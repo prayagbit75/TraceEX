@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, Bookmark, Pencil, Trash2 } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, BadgeCheck, Bookmark, Lock, Pencil, Trash2 } from 'lucide-react';
 import api, { getApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import RichTextViewer from '../components/RichTextViewer';
@@ -9,17 +9,30 @@ import { formatDate, getResultBadgeClass } from '../utils/badges';
 export default function ExperienceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const returnTo = location.pathname + location.search;
 
   const [experience, setExperience] = useState(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    if (authLoading) return undefined;
+
+    if (!isAuthenticated) {
+      setAuthRequired(true);
+      setExperience(null);
+      setLoading(false);
+      return undefined;
+    }
+
     let active = true;
+    setAuthRequired(false);
     setLoading(true);
     setError('');
 
@@ -29,7 +42,12 @@ export default function ExperienceDetailPage() {
         if (active) setExperience(data?.data?.experience || null);
       })
       .catch((err) => {
-        if (active) setError(getApiError(err, 'Experience not found.'));
+        if (!active) return;
+        if (err?.response?.status === 401) {
+          setAuthRequired(true);
+        } else {
+          setError(getApiError(err, 'Experience not found.'));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -38,7 +56,7 @@ export default function ExperienceDetailPage() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, isAuthenticated, authLoading]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -89,7 +107,7 @@ export default function ExperienceDetailPage() {
     }
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
       <div className="max-w-3xl mx-auto py-8 animate-pulse space-y-4">
         <div className="h-4 w-24 rounded bg-stone-200 dark:bg-zinc-800" />
@@ -99,6 +117,47 @@ export default function ExperienceDetailPage() {
           <div className="h-4 w-full rounded bg-stone-200 dark:bg-zinc-800" />
           <div className="h-4 w-5/6 rounded bg-stone-200 dark:bg-zinc-800" />
           <div className="h-32 w-full rounded-xl bg-stone-200 dark:bg-zinc-800" />
+        </div>
+      </div>
+    );
+  }
+
+  if (authRequired) {
+    return (
+      <div className="max-w-md mx-auto py-16">
+        <div className="rounded-2xl border border-line-light dark:border-line-dark bg-surface-light dark:bg-surface-dark p-7 text-center">
+          <div className="mx-auto mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-subtle-light dark:bg-subtle-dark text-stone-700 dark:text-zinc-200">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h1 className="font-serif text-2xl font-medium tracking-tight text-stone-900 dark:text-stone-50">
+            Log in or create an account to read this experience
+          </h1>
+          <p className="mt-2 text-sm text-stone-500 dark:text-zinc-400">
+            Sign in to view full interview rounds, questions, and code solutions.
+          </p>
+          <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
+            <Link
+              to="/auth"
+              state={{ from: returnTo }}
+              className="flex-1 h-10 inline-flex items-center justify-center rounded-lg bg-stone-900 text-stone-50 hover:bg-stone-700 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-300 text-sm font-medium transition-colors"
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/auth?mode=register"
+              state={{ from: returnTo }}
+              className="flex-1 h-10 inline-flex items-center justify-center rounded-lg border border-line-light dark:border-line-dark text-stone-800 dark:text-stone-100 hover:bg-subtle-light dark:hover:bg-subtle-dark text-sm font-medium transition-colors"
+            >
+              Create account
+            </Link>
+          </div>
+          <Link
+            to="/"
+            className="mt-5 inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-900 dark:text-zinc-400 dark:hover:text-stone-100"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Explore
+          </Link>
         </div>
       </div>
     );
